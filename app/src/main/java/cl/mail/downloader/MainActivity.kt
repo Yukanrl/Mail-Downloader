@@ -28,7 +28,9 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var url: EditText
     private lateinit var nombre: EditText
-    private lateinit var audio: Switch
+    private var modoAudio = false
+    private lateinit var formato: Spinner
+    private lateinit var titulo: TextView
     private lateinit var calidad: Spinner
     private lateinit var barra: ProgressBar
     private lateinit var estado: TextView
@@ -83,10 +85,16 @@ class MainActivity : Activity() {
             adjustViewBounds = true
             maxHeight = 320
         })
-        agregar(TextView(this).apply { text = "Mali"; textSize = 32f; gravity = Gravity.CENTER })
+        titulo = TextView(this).apply { textSize = 26f; gravity = Gravity.CENTER }
+        agregar(titulo)
         url = campo("Enlace de YouTube, X o Instagram")
         nombre = campo("Nombre (opcional)")
-        audio = Switch(this).apply { text = "Solo audio (MP3)"; agregar(this) }
+        formato = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item,
+                listOf("MP3 320 kbps", "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
+            background = redondo("#161616")
+            agregar(this)
+        }
         calidad = Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, calidades)
             background = redondo("#161616")
@@ -119,6 +127,16 @@ class MainActivity : Activity() {
             setOnClickListener { cajon.closeDrawers(); accion() }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
         menu.addView(TextView(this).apply { text = "Mali"; textSize = 28f })
+        fun modo(soloAudio: Boolean) {
+            if (soloAudio != modoAudio) { url.text.clear(); nombre.text.clear() }
+            modoAudio = soloAudio
+            formato.visibility = if (soloAudio) View.VISIBLE else View.GONE
+            calidad.visibility = if (soloAudio) View.GONE else View.VISIBLE
+            titulo.text = if (soloAudio) "Descargar audio" else "Descargar video"
+        }
+        opcion("Descargar video") { modo(false) }
+        opcion("Descargar audio") { modo(true) }
+        modo(false)
         fun entrar(sitio: String) = startActivity(
             Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
         opcion("Iniciar sesión en Instagram") { entrar("instagram") }
@@ -200,7 +218,8 @@ class MainActivity : Activity() {
             aviso("Pega un enlace de YouTube, Twitter/X o Instagram")
             return
         }
-        val soloAudio = audio.isChecked
+        val soloAudio = modoAudio
+        val partes = formato.selectedItem.toString().split(" ")
         val res = calidad.selectedItem.toString()
         val propio = nombre.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
         cancelado = false
@@ -220,7 +239,8 @@ class MainActivity : Activity() {
                 pedido.addOption("-o", "${temporal.path}/%(title).60s [%(id)s] %(autonumber)s.%(ext)s")
                 if (soloAudio) {
                     pedido.addOption("-x")
-                    pedido.addOption("--audio-format", "mp3")
+                    pedido.addOption("--audio-format", partes[0].lowercase())
+                    if (partes.size > 1) pedido.addOption("--audio-quality", partes[1] + "K")
                 } else {
                     val limite = if (res == "Mejor") "res" else "res:$res"
                     pedido.addOption("-f", "bv*+ba/b")
