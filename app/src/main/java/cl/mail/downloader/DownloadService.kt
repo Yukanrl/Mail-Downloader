@@ -19,8 +19,10 @@ object Descarga {
     var mensaje = ""
     var uri: Uri? = null
     var mime = "video/*"
+    var requiereSesion: String? = null
+    var pendiente: Intent? = null  // espera que aceptes la marca de agua
 
-    fun empezar() { activa = true; cancelado = false; progreso = 0; uri = null }
+    fun empezar() { activa = true; cancelado = false; progreso = 0; uri = null; pendiente = null; requiereSesion = null }
 }
 
 class DownloadService : Service() {
@@ -61,7 +63,27 @@ class DownloadService : Service() {
             try {
                 descargar(intent, temporal)
             } catch (e: Exception) {
-                terminar(if (Descarga.cancelado) "Descarga cancelada." else "Error: ${e.message}")
+                val host = Uri.parse(intent.getStringExtra("enlace")).host?.lowercase() ?: ""
+                val sinLimpia = !Descarga.cancelado && host.endsWith("tiktok.com") &&
+                    !intent.getBooleanExtra("audio", false) && !intent.getBooleanExtra("marca", false) &&
+                    e.message?.contains("Requested format is not available") == true
+                val cuenta = when {
+                    host.endsWith("instagram.com") -> "instagram"
+                    host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") -> "x"
+                    host.endsWith("tiktok.com") -> "tiktok"
+                    else -> null
+                }
+                val privado = !Descarga.cancelado && cuenta != null &&
+                    Regex("private|protected|log ?in|cookies|authenticat|registered users|empty media response|not authorized|nsfw", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
+                if (privado) {
+                    Descarga.requiereSesion = cuenta
+                    terminar("Video privado o que requiere cuenta. Abre Mali para iniciar sesión.")
+                } else if (sinLimpia) {
+                    Descarga.pendiente = Intent(intent)
+                    terminar("Este TikTok solo está con marca de agua. Abre Mali para decidir.")
+                } else {
+                    terminar(if (Descarga.cancelado) "Descarga cancelada." else "Error: ${e.message}")
+                }
             } finally {
                 temporal.deleteRecursively()
                 if (despierto.isHeld) despierto.release()
@@ -86,13 +108,15 @@ class DownloadService : Service() {
             datos.getStringExtra("kbps")?.let { pedido.addOption("--audio-quality", "${it}K") }
         } else {
             val limite = if (res == "Mejor") "res" else "res:$res"
-            pedido.addOption("-f", "bv*+ba/b")
+            pedido.addOption("-f", if (datos.getBooleanExtra("marca", false)) "bv*+ba/b"
+                else "bv*[format_note!*=?watermarked]+ba/b[format_note!*=?watermarked]")
             pedido.addOption("-S", "$limite,vcodec:h264,acodec:aac")
             pedido.addOption("--merge-output-format", "mp4")
         }
         val cuenta = when {
             host.endsWith("instagram.com") -> "instagram"
             host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") -> "x"
+            host.endsWith("tiktok.com") -> "tiktok"
             else -> null
         }
         val cookies = cuenta?.let { File(filesDir, "$it.txt") }
@@ -121,7 +145,7 @@ class DownloadService : Service() {
         }
         Descarga.mime = if (soloAudio) "audio/*" else "video/*"
         MediaScannerConnection.scanFile(this, arrayOf(final.path), null) { _, uri ->
-            terminar(" ¡Descarga Terminada!\n${final.name}", uri)
+            terminar("✔ ¡DESCARGA TERMINADA!\n${final.name}", uri)
         }
     }
 

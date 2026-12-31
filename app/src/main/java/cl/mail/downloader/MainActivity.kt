@@ -43,7 +43,7 @@ class MainActivity : Activity() {
     private lateinit var gestos: GestureDetector
     private var tipoMime = "video/*"
     private var listo = false
-    private val sitios = listOf("youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com")
+    private val sitios = listOf("youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com", "tiktok.com")
     private val calidades = listOf("Seleccionar calidad", "Mejor", "1080", "720", "480", "360")
 
     override fun onCreate(state: Bundle?) {
@@ -88,7 +88,7 @@ class MainActivity : Activity() {
         })
         titulo = TextView(this).apply { textSize = 26f; gravity = Gravity.CENTER }
         agregar(titulo)
-        url = campo("Enlace de YouTube, X o Instagram")
+        url = campo("Enlace de YouTube, X, Instagram o TikTok")
         nombre = campo("Nombre (opcional)")
         formato = Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item,
@@ -143,19 +143,28 @@ class MainActivity : Activity() {
         modo(false)
         fun entrar(sitio: String) = startActivity(
             Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
+        menu.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         opcion("Iniciar sesión en Instagram") { entrar("instagram") }
         opcion("Iniciar sesión en Twitter / X") { entrar("x") }
+        opcion("Iniciar sesión en TikTok") { entrar("tiktok") }
         opcion("Cerrar sesión") {
-            listOf("instagram", "x").forEach { File(filesDir, "$it.txt").delete() }
+            listOf("instagram", "x", "tiktok").forEach { File(filesDir, "$it.txt").delete() }
             CookieManager.getInstance().removeAllCookies(null)
             aviso("Sesiones cerradas")
         }
+
+        botonCerrar = menu.getChildAt(menu.childCount - 1)
+        botonCerrar.visibility = View.GONE
 
         cajon = DrawerLayout(this)
         cajon.addView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(caja) },
             DrawerLayout.LayoutParams(-1, -1))
         val ancho = (resources.displayMetrics.widthPixels * 0.8).toInt()
-        cajon.addView(menu, DrawerLayout.LayoutParams(ancho, -1, Gravity.START))
+        cajon.addView(ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.parseColor("#101010"))
+            addView(menu)
+        }, DrawerLayout.LayoutParams(ancho, -1, Gravity.START))
         setContentView(cajon)
 
         // Deslizar a la derecha abre el menú y a la izquierda lo cierra
@@ -222,7 +231,7 @@ class MainActivity : Activity() {
         val enlace = url.text.toString().trim()
         val host = Uri.parse(enlace).host?.lowercase() ?: ""
         if (sitios.none { host == it || host.endsWith(".$it") }) {
-            aviso("Pega un enlace de YouTube, Twitter/X o Instagram")
+            aviso("Pega un enlace de YouTube, Twitter/X, Instagram o TikTok")
             return
         }
         val elegida = if (modoAudio) formato else calidad
@@ -252,8 +261,11 @@ class MainActivity : Activity() {
     // Muestra el avance del servicio, aunque la app se haya cerrado y vuelto a abrir
     private val reloj = Handler(Looper.getMainLooper())
     private var visto = 0
+    private lateinit var botonCerrar: View
     private val revisar = object : Runnable {
         override fun run() {
+            val haySesion = listOf("instagram", "x", "tiktok").any { File(filesDir, "$it.txt").exists() }
+            botonCerrar.visibility = if (haySesion) View.VISIBLE else View.GONE
             descargar.isEnabled = listo && !Descarga.activa
             cancelar.isEnabled = Descarga.activa
             if (Descarga.activa) {
@@ -271,8 +283,42 @@ class MainActivity : Activity() {
                     duration = 400; repeatMode = Animation.REVERSE; repeatCount = 9
                 })
             }
+            Descarga.requiereSesion?.let {
+                Descarga.requiereSesion = null
+                preguntarSesion(it)
+            }
+            Descarga.pendiente?.let {
+                Descarga.pendiente = null
+                preguntarMarca(it)
+            }
             reloj.postDelayed(this, 500)
         }
+    }
+
+    private fun preguntarMarca(pedido: Intent) {
+        AlertDialog.Builder(this)
+            .setTitle("Video con marca de agua")
+            .setMessage("TikTok no ofrece una versión limpia de este video. " +
+                "Se descargará con la marca de agua. ¿Deseas continuar?")
+            .setPositiveButton("Continuar") { _, _ ->
+                pedido.putExtra("marca", true)
+                Descarga.empezar()
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(pedido) else startService(pedido)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun preguntarSesion(sitio: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Video privado")
+            .setMessage("Este video es privado o requiere cuenta. ¿Quieres iniciar sesión para continuar? " +
+                "Después presiona Descargar otra vez.")
+            .setPositiveButton("Iniciar sesión") { _, _ ->
+                startActivity(Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     override fun onResume() { super.onResume(); reloj.post(revisar) }

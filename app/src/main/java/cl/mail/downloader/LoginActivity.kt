@@ -16,14 +16,18 @@ class LoginActivity : Activity() {
         super.onCreate(state)
         val sitio = intent.getStringExtra("sitio") ?: return finish()
         val x = sitio == "x"
-        val base = if (x) "https://x.com" else "https://www.instagram.com"
+        val tiktok = sitio == "tiktok"
+        val base = if (x) "https://x.com" else if (tiktok) "https://www.tiktok.com" else "https://www.instagram.com"
         val clave = if (x) "auth_token" else "sessionid"
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            // Ignora enlaces que intentan abrir otra app
+            override fun shouldOverrideUrlLoading(view: WebView, url: String) = !url.startsWith("http")
+        }
         setContentView(web)
-        web.loadUrl(base + if (x) "/i/flow/login" else "/accounts/login/")
+        web.loadUrl(base + if (x) "/i/flow/login" else if (tiktok) "/login" else "/accounts/login/")
 
         // Revisa cada segundo si ya entraste y guarda la sesión
         reloj.post(object : Runnable {
@@ -34,7 +38,7 @@ class LoginActivity : Activity() {
                     reloj.postDelayed(this, 1000)
                     return
                 }
-                val dominio = if (x) ".x.com" else ".instagram.com"
+                val dominio = if (x) ".x.com" else if (tiktok) ".tiktok.com" else ".instagram.com"
                 val vence = System.currentTimeMillis() / 1000 + 31536000
                 File(filesDir, "$sitio.txt").writeText("# Netscape HTTP Cookie File\n" + pares.joinToString("") {
                     "$dominio\tTRUE\t/\tTRUE\t$vence\t${it.substringBefore("=")}\t${it.substringAfter("=")}\n"
