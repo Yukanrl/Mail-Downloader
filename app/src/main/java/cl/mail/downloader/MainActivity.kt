@@ -6,6 +6,9 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.GestureDetector
+import android.view.MotionEvent
+import androidx.drawerlayout.widget.DrawerLayout
 import android.view.View
 import android.webkit.CookieManager
 import android.content.Intent
@@ -33,6 +36,8 @@ class MainActivity : Activity() {
     private lateinit var cancelar: Button
     private lateinit var abrir: Button
     private var ultimo: Uri? = null
+    private lateinit var cajon: DrawerLayout
+    private lateinit var gestos: GestureDetector
     private var tipoMime = "video/*"
     @Volatile private var cancelado = false
     private val sitios = listOf("youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com")
@@ -66,6 +71,13 @@ class MainActivity : Activity() {
             isSingleLine = true
             agregar(this)
         }
+        caja.addView(Button(this).apply {
+            text = "☰"
+            textSize = 24f
+            contentDescription = "Abrir menú"
+            background = redondo("#161616")
+            setOnClickListener { cajon.openDrawer(Gravity.START) }
+        }, LinearLayout.LayoutParams(150, 130))
         agregar(ImageView(this).apply {
             setImageResource(R.drawable.gato)
             adjustViewBounds = true
@@ -92,19 +104,47 @@ class MainActivity : Activity() {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         }
         boton("Abrir carpeta de descargas") { lanzar(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-        for (sitio in listOf("instagram", "x")) {
-            val etiqueta = if (sitio == "x") "Twitter / X" else "Instagram"
-            boton("Iniciar sesión en $etiqueta") {
-                startActivity(Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
-            }
+        caja.setBackgroundColor(Color.BLACK)
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#101010"))
+            setPadding(40, 96, 40, 40)
+            isClickable = true
         }
-        boton("Cerrar sesiones") {
+        fun opcion(texto: String, accion: () -> Unit) = menu.addView(Button(this).apply {
+            text = texto
+            isAllCaps = false
+            textSize = 16f
+            background = redondo("#222222")
+            setOnClickListener { cajon.closeDrawers(); accion() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
+        menu.addView(TextView(this).apply { text = "Mali"; textSize = 28f })
+        fun entrar(sitio: String) = startActivity(
+            Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
+        opcion("Iniciar sesión en Instagram") { entrar("instagram") }
+        opcion("Iniciar sesión en Twitter / X") { entrar("x") }
+        opcion("Cerrar sesión") {
             listOf("instagram", "x").forEach { File(filesDir, "$it.txt").delete() }
             CookieManager.getInstance().removeAllCookies(null)
             aviso("Sesiones cerradas")
         }
-        caja.setBackgroundColor(Color.BLACK)
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(caja) })
+
+        cajon = DrawerLayout(this)
+        cajon.addView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(caja) },
+            DrawerLayout.LayoutParams(-1, -1))
+        val ancho = (resources.displayMetrics.widthPixels * 0.8).toInt()
+        cajon.addView(menu, DrawerLayout.LayoutParams(ancho, -1, Gravity.START))
+        setContentView(cajon)
+
+        // Deslizar a la derecha abre el menú y a la izquierda lo cierra
+        gestos = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: return false)
+                if (Math.abs(dx) < 150 || Math.abs(dx) < 2 * Math.abs(e2.y - e1.y)) return false
+                if (dx > 0) cajon.openDrawer(Gravity.START) else cajon.closeDrawer(Gravity.START)
+                return false
+            }
+        })
         descargar.isEnabled = false
         cancelar.isEnabled = false
         abrir.isEnabled = false
@@ -136,6 +176,16 @@ class MainActivity : Activity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); recibir(intent) }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        gestos.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (cajon.isDrawerOpen(Gravity.START)) cajon.closeDrawers() else super.onBackPressed()
+    }
 
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
