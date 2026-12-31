@@ -121,7 +121,7 @@ class DownloadService : Service() {
         }
         Descarga.mime = if (soloAudio) "audio/*" else "video/*"
         MediaScannerConnection.scanFile(this, arrayOf(final.path), null) { _, uri ->
-            terminar("✔ ¡DESCARGA TERMINADA!\n${final.name}", uri)
+            terminar(" ¡Descarga Terminada!\n${final.name}", uri)
         }
     }
 
