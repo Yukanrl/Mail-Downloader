@@ -42,7 +42,7 @@ class MainActivity : Activity() {
     private lateinit var cajon: DrawerLayout
     private lateinit var gestos: GestureDetector
     private var tipoMime = "video/*"
-    @Volatile private var cancelado = false
+    private var listo = false
     private val sitios = listOf("youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com")
     private val calidades = listOf("Seleccionar calidad", "Mejor", "1080", "720", "480", "360")
 
@@ -102,7 +102,7 @@ class MainActivity : Activity() {
             agregar(this)
         }
         descargar = boton("Descargar", "#D9772B") { iniciar() }
-        cancelar = boton("Cancelar") { cancelado = true; YoutubeDL.getInstance().destroyProcessById("job") }
+        cancelar = boton("Cancelar") { Descarga.cancelado = true; YoutubeDL.getInstance().destroyProcessById("job") }
         barra = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         barra.progressTintList = ColorStateList.valueOf(Color.parseColor("#D9772B"))
         estado = TextView(this).apply { text = "Preparando y buscando actualizaciones..."; textSize = 16f }
@@ -175,6 +175,9 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT in 23..29)
             requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 2)
 
+        if (Build.VERSION.SDK_INT >= 33)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
+
         thread {
             try {
                 YoutubeDL.getInstance().init(applicationContext)
@@ -183,10 +186,10 @@ class MainActivity : Activity() {
                 runOnUiThread { estado.text = "No se pudo iniciar: ${e.message}" }
                 return@thread
             }
-            runCatching {
+            if (!Descarga.activa) runCatching {
                 YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
             }
-            runOnUiThread { descargar.isEnabled = true; estado.text = "Listo." }
+            runOnUiThread { listo = true; if (!Descarga.activa) estado.text = "Listo." }
         }
     }
 
@@ -235,82 +238,43 @@ class MainActivity : Activity() {
         val partes = formato.selectedItem.toString().split(" ")
         val res = calidad.selectedItem.toString()
         val propio = nombre.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
-        cancelado = false
-        descargar.isEnabled = false
-        cancelar.isEnabled = true
-        abrir.isEnabled = false
+
+        val servicio = (Intent(this, DownloadService::class.java).apply {
+            putExtra("enlace", enlace); putExtra("nombre", propio)
+            putExtra("audio", soloAudio); putExtra("res", res)
+            putExtra("formato", partes[0].lowercase()); putExtra("kbps", partes.getOrNull(1))
+        })
+        Descarga.empezar()
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(servicio) else startService(servicio)
         estado.clearAnimation()
-        estado.text = "Descargando..."
-        barra.progress = 0
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
-        thread {
-            val temporal = File(cacheDir, "job").apply { deleteRecursively(); mkdirs() }
-            try {
-                val pedido = YoutubeDLRequest(enlace)
-                pedido.addOption("--no-playlist")
-                pedido.addOption("-o", "${temporal.path}/%(title).60s [%(id)s] %(autonumber)s.%(ext)s")
-                if (soloAudio) {
-                    pedido.addOption("-x")
-                    pedido.addOption("--audio-format", partes[0].lowercase())
-                    if (partes.size > 1) pedido.addOption("--audio-quality", partes[1] + "K")
-                } else {
-                    val limite = if (res == "Mejor") "res" else "res:$res"
-                    pedido.addOption("-f", "bv*+ba/b")
-                    pedido.addOption("-S", "$limite,vcodec:h264,acodec:aac")
-                    pedido.addOption("--merge-output-format", "mp4")
-                }
-                val cuenta = when {
-                    host.endsWith("instagram.com") -> "instagram"
-                    host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") -> "x"
-                    else -> null
-                }
-                val cookies = cuenta?.let { File(filesDir, "$it.txt") }
-                if (cookies?.exists() == true) pedido.addOption("--cookies", cookies.path)
-                YoutubeDL.getInstance().execute(pedido, "job") { p, _, _ ->
-                    runOnUiThread { barra.progress = p.toInt().coerceIn(0, 100) }
-                }
-
-                val carpeta = File(Environment.getExternalStoragePublicDirectory(
-                    Environment.DIRECTORY_DOWNLOADS), "Mali").apply { mkdirs() }
-                val archivos = temporal.listFiles().orEmpty()
-                check(archivos.isNotEmpty()) { "no se obtuvo ningún archivo" }
-                var final = archivos[0]
-                for (a in archivos) {
-                    val base = propio.ifEmpty { a.nameWithoutExtension.substringBeforeLast(" ") }
-                    var destino = File(carpeta, "$base.${a.extension}")
-                    var n = 2
-                    while (destino.exists()) destino = File(carpeta, "$base (${n++}).${a.extension}")
-                    a.copyTo(destino)
-                    final = destino
-                }
-                tipoMime = if (soloAudio) "audio/*" else "video/*"
-                MediaScannerConnection.scanFile(this, arrayOf(final.path), null) { _, uri ->
-                    runOnUiThread { terminado(final.name, uri) }
-                }
-            } catch (e: Exception) {
-                runOnUiThread { estado.text = if (cancelado) "Descarga cancelada." else "Error: ${e.message}" }
-            } finally {
-                temporal.deleteRecursively()
-                runOnUiThread {
-                    descargar.isEnabled = true
-                    cancelar.isEnabled = false
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
+    // Muestra el avance del servicio, aunque la app se haya cerrado y vuelto a abrir
+    private val reloj = Handler(Looper.getMainLooper())
+    private var visto = 0
+    private val revisar = object : Runnable {
+        override fun run() {
+            descargar.isEnabled = listo && !Descarga.activa
+            cancelar.isEnabled = Descarga.activa
+            if (Descarga.activa) {
+                barra.progress = Descarga.progreso
+                estado.text = "Descargando... ${Descarga.progreso}%"
+                abrir.isEnabled = false
+            } else if (visto != Descarga.numero) {
+                visto = Descarga.numero
+                ultimo = Descarga.uri
+                tipoMime = Descarga.mime
+                abrir.isEnabled = Descarga.uri != null
+                barra.progress = if (Descarga.uri != null) 100 else 0
+                estado.text = Descarga.mensaje
+                if (Descarga.uri != null) estado.startAnimation(AlphaAnimation(1f, 0.1f).apply {
+                    duration = 400; repeatMode = Animation.REVERSE; repeatCount = 9
+                })
             }
+            reloj.postDelayed(this, 500)
         }
     }
 
-    // Aviso de término: el mensaje parpadea y el teléfono vibra
-    private fun terminado(archivo: String, uri: Uri?) {
-        ultimo = uri
-        abrir.isEnabled = uri != null
-        barra.progress = 100
-        estado.text = "✔ ¡DESCARGA TERMINADA!\n$archivo"
-        estado.startAnimation(AlphaAnimation(1f, 0.1f).apply {
-            duration = 400; repeatMode = Animation.REVERSE; repeatCount = 9
-        })
-        @Suppress("DEPRECATION")
-        (getSystemService(VIBRATOR_SERVICE) as Vibrator).vibrate(600)
-    }
+    override fun onResume() { super.onResume(); reloj.post(revisar) }
+    override fun onPause() { super.onPause(); reloj.removeCallbacks(revisar) }
 }

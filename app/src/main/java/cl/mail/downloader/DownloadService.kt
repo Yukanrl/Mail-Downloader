@@ -1,0 +1,139 @@
+package cl.mail.downloader
+
+import android.app.*
+import android.content.Intent
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.*
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
+import kotlin.concurrent.thread
+
+// Estado compartido entre el servicio y la pantalla
+object Descarga {
+    @Volatile var activa = false
+    @Volatile var cancelado = false
+    @Volatile var progreso = 0
+    @Volatile var numero = 0
+    var mensaje = ""
+    var uri: Uri? = null
+    var mime = "video/*"
+
+    fun empezar() { activa = true; cancelado = false; progreso = 0; uri = null }
+}
+
+class DownloadService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private val avisos by lazy { getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
+
+    private fun aviso(canal: String, texto: String, avance: Int? = null, abrir: Intent? = null): Notification {
+        val constructor = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, canal)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val destino = abrir ?: Intent(this, MainActivity::class.java)
+        constructor.setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Mali").setContentText(texto).setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(PendingIntent.getActivity(this, 0, destino, PendingIntent.FLAG_IMMUTABLE))
+        if (avance != null) constructor.setProgress(100, avance, false)
+        return constructor.build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT >= 26) {
+            avisos.createNotificationChannel(
+                NotificationChannel("avance", "Descargando", NotificationManager.IMPORTANCE_LOW))
+            avisos.createNotificationChannel(
+                NotificationChannel("fin", "Descarga terminada", NotificationManager.IMPORTANCE_HIGH)
+                    .apply { enableVibration(true) })
+        }
+        startForeground(1, aviso("avance", "Descargando...", 0))
+        if (intent == null) { stopSelf(); return START_NOT_STICKY }
+
+        // Mantiene el procesador despierto con la pantalla apagada (máximo 2 horas)
+        val despierto = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mali:descarga")
+        despierto.acquire(2 * 60 * 60 * 1000L)
+
+        thread {
+            val temporal = File(cacheDir, "job").apply { deleteRecursively(); mkdirs() }
+            try {
+                descargar(intent, temporal)
+            } catch (e: Exception) {
+                terminar(if (Descarga.cancelado) "Descarga cancelada." else "Error: ${e.message}")
+            } finally {
+                temporal.deleteRecursively()
+                if (despierto.isHeld) despierto.release()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun descargar(datos: Intent, temporal: File) {
+        val enlace = datos.getStringExtra("enlace")!!
+        val propio = datos.getStringExtra("nombre").orEmpty()
+        val soloAudio = datos.getBooleanExtra("audio", false)
+        val res = datos.getStringExtra("res")!!
+        val host = Uri.parse(enlace).host?.lowercase() ?: ""
+
+        val pedido = YoutubeDLRequest(enlace)
+        pedido.addOption("--no-playlist")
+        pedido.addOption("-o", "${temporal.path}/%(title).60s [%(id)s] %(autonumber)s.%(ext)s")
+        if (soloAudio) {
+            pedido.addOption("-x")
+            pedido.addOption("--audio-format", datos.getStringExtra("formato")!!)
+            datos.getStringExtra("kbps")?.let { pedido.addOption("--audio-quality", "${it}K") }
+        } else {
+            val limite = if (res == "Mejor") "res" else "res:$res"
+            pedido.addOption("-f", "bv*+ba/b")
+            pedido.addOption("-S", "$limite,vcodec:h264,acodec:aac")
+            pedido.addOption("--merge-output-format", "mp4")
+        }
+        val cuenta = when {
+            host.endsWith("instagram.com") -> "instagram"
+            host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") -> "x"
+            else -> null
+        }
+        val cookies = cuenta?.let { File(filesDir, "$it.txt") }
+        if (cookies?.exists() == true) pedido.addOption("--cookies", cookies.path)
+
+        YoutubeDL.getInstance().execute(pedido, "job") { p, _, _ ->
+            val nuevo = p.toInt().coerceIn(0, 100)
+            if (nuevo != Descarga.progreso) {
+                Descarga.progreso = nuevo
+                avisos.notify(1, aviso("avance", "Descargando... $nuevo%", nuevo))
+            }
+        }
+
+        val carpeta = File(Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS), "Mali").apply { mkdirs() }
+        val archivos = temporal.listFiles().orEmpty()
+        check(archivos.isNotEmpty()) { "no se obtuvo ningún archivo" }
+        var final = archivos[0]
+        for (a in archivos) {
+            val base = propio.ifEmpty { a.nameWithoutExtension.substringBeforeLast(" ") }
+            var destino = File(carpeta, "$base.${a.extension}")
+            var n = 2
+            while (destino.exists()) destino = File(carpeta, "$base (${n++}).${a.extension}")
+            a.copyTo(destino)
+            final = destino
+        }
+        Descarga.mime = if (soloAudio) "audio/*" else "video/*"
+        MediaScannerConnection.scanFile(this, arrayOf(final.path), null) { _, uri ->
+            terminar("✔ ¡DESCARGA TERMINADA!\n${final.name}", uri)
+        }
+    }
+
+    private fun terminar(texto: String, uri: Uri? = null) {
+        Descarga.mensaje = texto
+        Descarga.uri = uri
+        Descarga.numero++
+        Descarga.activa = false
+        val abrir = uri?.let { Intent(Intent.ACTION_VIEW).setDataAndType(it, Descarga.mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        stopForeground(true)
+        avisos.notify(2, aviso("fin", texto.replace("\n", " "), abrir = abrir))
+        stopSelf()
+    }
+}
