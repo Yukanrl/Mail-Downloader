@@ -37,6 +37,7 @@ class DownloadService : Service() {
         constructor.setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("Mali").setContentText(texto).setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setStyle(Notification.BigTextStyle().bigText(texto))
             .setContentIntent(PendingIntent.getActivity(this, 0, destino, PendingIntent.FLAG_IMMUTABLE))
         if (avance != null) constructor.setProgress(100, avance, false)
         return constructor.build()
@@ -82,7 +83,14 @@ class DownloadService : Service() {
                     Descarga.pendiente = Intent(intent)
                     terminar("Este TikTok solo está con marca de agua. Abre Mali para decidir.")
                 } else {
-                    terminar(if (Descarga.cancelado) "Descarga cancelada." else "Error: ${e.message}")
+                    val temporal403 = Regex("HTTP Error (403|429|5\\d\\d)|timed out|connection (reset|refused|aborted)|unable to resolve host",
+                        RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
+                    terminar(when {
+                        Descarga.cancelado -> "Descarga cancelada."
+                        temporal403 -> "Falló la descarga. Espera unos segundos y vuelve a intentarlo, " +
+                            "o cierra y vuelve a abrir la app."
+                        else -> "Error: ${e.message}"
+                    })
                 }
             } finally {
                 temporal.deleteRecursively()
@@ -101,7 +109,7 @@ class DownloadService : Service() {
 
         val pedido = YoutubeDLRequest(enlace)
         pedido.addOption("--no-playlist")
-        pedido.addOption("-o", "${temporal.path}/%(title).60s [%(id)s] %(autonumber)s.%(ext)s")
+        pedido.addOption("-o", "${temporal.path}/%(title).60s %(autonumber)s.%(ext)s")
         if (soloAudio) {
             pedido.addOption("-x")
             pedido.addOption("--audio-format", datos.getStringExtra("formato")!!)
@@ -145,7 +153,7 @@ class DownloadService : Service() {
         }
         Descarga.mime = if (soloAudio) "audio/*" else "video/*"
         MediaScannerConnection.scanFile(this, arrayOf(final.path), null) { _, uri ->
-            terminar("¡Descarga Terminada!\n${final.name}", uri)
+            terminar("✔ ¡DESCARGA TERMINADA!\n${final.name}", uri)
         }
     }
 

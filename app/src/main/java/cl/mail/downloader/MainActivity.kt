@@ -33,7 +33,7 @@ class MainActivity : Activity() {
     private lateinit var formato: Spinner
     private lateinit var titulo: TextView
     private lateinit var calidad: Spinner
-    private lateinit var barra: ProgressBar
+    private lateinit var barra: CatBar
     private lateinit var estado: TextView
     private lateinit var descargar: Button
     private lateinit var cancelar: Button
@@ -50,122 +50,138 @@ class MainActivity : Activity() {
         super.onCreate(state)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
-        val caja = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(56, 72, 56, 56)
+        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+        fun forma(color: String, radio: Int = 24, borde: String = "#262626") = GradientDrawable().apply {
+            setColor(Color.parseColor(color))
+            cornerRadius = dp(radio).toFloat()
+            setStroke(dp(1), Color.parseColor(borde))
         }
-        fun agregar(v: View) = caja.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
-        fun redondo(color: String) = GradientDrawable().apply {
-            setColor(Color.parseColor(color)); cornerRadius = 60f
+        fun columna() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun poner(en: LinearLayout, v: View, arriba: Int = 10, alto: Int = -2) =
+            en.addView(v, LinearLayout.LayoutParams(-1, alto).apply { topMargin = dp(arriba) })
+        fun tarjeta(en: LinearLayout) = columna().also {
+            it.background = forma("#121212", 28)
+            it.setPadding(dp(16), dp(10), dp(16), dp(16))
+            poner(en, it, 14)
         }
-        fun boton(texto: String, color: String = "#222222", accion: () -> Unit) = Button(this).apply {
-            text = texto
-            isAllCaps = false
-            textSize = 16f
-            background = redondo(color)
+        fun texto(t: String, tam: Float, color: String = "#FFFFFF") = TextView(this).apply {
+            text = t; textSize = tam; setTextColor(Color.parseColor(color))
+        }
+        fun boton(t: String, color: String = "#1F1F1F", accion: () -> Unit) = Button(this).apply {
+            text = t; isAllCaps = false; textSize = 15f
+            background = forma(color, 30, color)
             stateListAnimator = null
             setOnClickListener { accion() }
-            agregar(this)
         }
         fun campo(pista: String) = EditText(this).apply {
-            hint = pista
-            background = redondo("#161616")
-            setPadding(48, 36, 48, 36)
-            isSingleLine = true
-            agregar(this)
+            hint = pista; textSize = 15f; isSingleLine = true
+            background = forma("#1A1A1A", 20)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
         }
-        caja.addView(Button(this).apply {
-            text = "☰"
-            textSize = 24f
-            contentDescription = "Abrir menú"
-            background = redondo("#161616")
-            setOnClickListener { cajon.openDrawer(Gravity.START) }
-        }, LinearLayout.LayoutParams(150, 130))
-        agregar(ImageView(this).apply {
-            setImageResource(R.drawable.gato)
-            adjustViewBounds = true
-            maxHeight = 320
-        })
-        titulo = TextView(this).apply { textSize = 26f; gravity = Gravity.CENTER }
-        agregar(titulo)
-        url = campo("Enlace de YouTube, X, Instagram o TikTok")
+        fun lista(opciones: List<String>) = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, opciones)
+            background = forma("#1A1A1A", 20)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+
+        // Pantalla principal
+        val caja = columna().apply { setPadding(dp(18), dp(28), dp(18), dp(28)) }
+        val cabecera = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        cabecera.addView(boton("☰") { cajon.openDrawer(Gravity.START) }.apply {
+            textSize = 22f; contentDescription = "Abrir menú"
+        }, LinearLayout.LayoutParams(dp(52), dp(52)))
+        cabecera.addView(texto("Hola, soy Mali", 22f).apply { setPadding(dp(14), 0, 0, 0) })
+        poner(caja, cabecera, 0)
+
+        val portada = tarjeta(caja).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        portada.addView(ImageView(this).apply { setImageResource(R.drawable.gato) },
+            LinearLayout.LayoutParams(dp(84), dp(84)))
+        val saludo = columna().apply { setPadding(dp(14), 0, 0, 0) }
+        titulo = texto("", 22f)
+        saludo.addView(titulo)
+        saludo.addView(texto("YouTube · X · Instagram · TikTok", 13f, "#D9772B"))
+        portada.addView(saludo, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val datos = tarjeta(caja)
+        url = campo("Pega tu enlace aquí")
         nombre = campo("Nombre (opcional)")
-        formato = Spinner(this).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Seleccionar calidad", "MP3 320 kbps", "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
-            background = redondo("#161616")
-            agregar(this)
-        }
-        calidad = Spinner(this).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, calidades)
-            background = redondo("#161616")
-            agregar(this)
-        }
-        descargar = boton("Descargar", "#D9772B") { iniciar() }
-        cancelar = boton("Cancelar") { Descarga.cancelado = true; YoutubeDL.getInstance().destroyProcessById("job") }
-        barra = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        barra.progressTintList = ColorStateList.valueOf(Color.parseColor("#D9772B"))
-        estado = TextView(this).apply { text = "Preparando y buscando actualizaciones..."; textSize = 16f }
-        agregar(barra)
-        agregar(estado)
-        abrir = boton("Abrir archivo") {
+        calidad = lista(listOf("Seleccionar calidad") + calidades.filter { !it.startsWith("Selec") })
+        formato = lista(listOf("Seleccionar calidad", "MP3 320 kbps", "MP3 256 kbps",
+            "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
+        listOf(url, nombre, calidad, formato).forEach { poner(datos, it) }
+        descargar = boton("⬇  Descargar", "#D9772B") { iniciar() }
+        poner(datos, descargar, 14, dp(54))
+
+        val avance = tarjeta(caja)
+        barra = CatBar(this)
+        poner(avance, barra, 0, dp(58))
+        estado = texto("Preparando y buscando actualizaciones...", 14f, "#CCCCCC")
+        poner(avance, estado)
+        cancelar = boton("✕  Cancelar") { Descarga.cancelado = true; YoutubeDL.getInstance().destroyProcessById("job") }
+        abrir = boton("▶  Abrir archivo") {
             ultimo?.let { lanzar(Intent(Intent.ACTION_VIEW).setDataAndType(it, tipoMime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         }
-        boton("Abrir carpeta de descargas") { lanzar(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-        caja.setBackgroundColor(Color.BLACK)
-        val menu = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#101010"))
-            setPadding(40, 96, 40, 40)
-            isClickable = true
-        }
-        fun opcion(texto: String, icono: Int = 0, accion: () -> Unit) = menu.addView(Button(this).apply {
+        poner(avance, cancelar)
+        poner(avance, abrir)
+        poner(avance, boton("📁  Carpeta de descargas") { lanzar(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) })
+
+        // Menú lateral
+        val menu = columna().apply { setPadding(dp(16), dp(36), dp(16), dp(20)); isClickable = true }
+        val marca = tarjeta(menu).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        marca.addView(ImageView(this).apply { setImageResource(R.drawable.gato) },
+            LinearLayout.LayoutParams(dp(56), dp(56)))
+        marca.addView(texto("Mali", 26f).apply { setPadding(dp(12), 0, 0, 0) })
+
+        fun item(t: String, icono: Int) = boton(t, "#101010") {}.apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setCompoundDrawablesRelativeWithIntrinsicBounds(icono, 0, 0, 0)
-            compoundDrawablePadding = 24
-            setPadding(32, 16, 32, 16)
-            text = texto
-            isAllCaps = false
-            textSize = 16f
-            background = redondo("#222222")
-            setOnClickListener { cajon.closeDrawers(); accion() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
-        menu.addView(TextView(this).apply { text = "Mali"; textSize = 28f })
+            compoundDrawablePadding = dp(14)
+            setPadding(dp(16), 0, dp(16), 0)
+            poner(menu, this, 8, dp(56))
+        }
+        val video = item("Descargar video", R.drawable.ic_video)
+        val audio = item("Descargar audio", R.drawable.ic_audio)
         fun modo(soloAudio: Boolean) {
             if (soloAudio != modoAudio) { url.text.clear(); nombre.text.clear() }
             modoAudio = soloAudio
             formato.visibility = if (soloAudio) View.VISIBLE else View.GONE
             calidad.visibility = if (soloAudio) View.GONE else View.VISIBLE
             titulo.text = if (soloAudio) "Descargar audio" else "Descargar video"
+            // Resalta el menú que está abierto
+            for ((b, activo) in listOf(video to !soloAudio, audio to soloAudio)) {
+                b.background = if (activo) forma("#3D2512", 30, "#D9772B") else forma("#101010", 30, "#101010")
+                b.setTextColor(Color.parseColor(if (activo) "#FFB066" else "#BBBBBB"))
+            }
+            cajon.closeDrawers()
         }
-        opcion("Descargar video", R.drawable.ic_video) { modo(false) }
-        opcion("Descargar audio", R.drawable.ic_audio) { modo(true) }
-        modo(false)
-        fun entrar(sitio: String) = startActivity(
-            Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
+        video.setOnClickListener { modo(false) }
+        audio.setOnClickListener { modo(true) }
+
         menu.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
-        opcion("Iniciar sesión en Instagram") { entrar("instagram") }
-        opcion("Iniciar sesión en Twitter / X") { entrar("x") }
-        opcion("Iniciar sesión en TikTok") { entrar("tiktok") }
-        opcion("Cerrar sesión") {
+        fun cuenta(t: String, accion: () -> Unit) =
+            boton(t) { cajon.closeDrawers(); accion() }.also { poner(menu, it, 8, dp(52)) }
+        botonesSesion = listOf("instagram" to "Instagram", "x" to "Twitter / X", "tiktok" to "TikTok")
+            .map { (sitio, etiqueta) -> cuenta("Iniciar sesión en $etiqueta") {
+                startActivity(Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
+            } }
+        botonCerrar = cuenta("Cerrar sesión") {
             listOf("instagram", "x", "tiktok").forEach { File(filesDir, "$it.txt").delete() }
             CookieManager.getInstance().removeAllCookies(null)
             aviso("Sesiones cerradas")
         }
-
-        botonCerrar = menu.getChildAt(menu.childCount - 1)
         botonCerrar.visibility = View.GONE
 
         cajon = DrawerLayout(this)
         cajon.addView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(caja) },
             DrawerLayout.LayoutParams(-1, -1))
-        val ancho = (resources.displayMetrics.widthPixels * 0.8).toInt()
         cajon.addView(ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(Color.parseColor("#101010"))
+            background = forma("#0C0C0C", 0)
             addView(menu)
-        }, DrawerLayout.LayoutParams(ancho, -1, Gravity.START))
+        }, DrawerLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
         setContentView(cajon)
+        modo(false)
 
         // Deslizar a la derecha abre el menú y a la izquierda lo cierra
         gestos = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -177,8 +193,6 @@ class MainActivity : Activity() {
             }
         })
         descargar.isEnabled = false
-        cancelar.isEnabled = false
-        abrir.isEnabled = false
         recibir(intent)
 
         if (Build.VERSION.SDK_INT in 23..29)
@@ -262,12 +276,22 @@ class MainActivity : Activity() {
     private val reloj = Handler(Looper.getMainLooper())
     private var visto = 0
     private lateinit var botonCerrar: View
+    private var botonesSesion = listOf<Button>()
     private val revisar = object : Runnable {
         override fun run() {
             val haySesion = listOf("instagram", "x", "tiktok").any { File(filesDir, "$it.txt").exists() }
             botonCerrar.visibility = if (haySesion) View.VISIBLE else View.GONE
+            listOf("instagram" to "Instagram", "x" to "Twitter / X", "tiktok" to "TikTok")
+                .zip(botonesSesion).forEach { (sitio, boton) ->
+                    val (archivo, etiqueta) = sitio
+                    val texto = if (File(filesDir, "$archivo.txt").exists()) "✔ Sesión iniciada en $etiqueta"
+                        else "Iniciar sesión en $etiqueta"
+                    if (boton.text.toString() != texto) boton.text = texto
+                }
             descargar.isEnabled = listo && !Descarga.activa
-            cancelar.isEnabled = Descarga.activa
+            cancelar.visibility = if (Descarga.activa) View.VISIBLE else View.GONE
+            abrir.visibility = if (!Descarga.activa && ultimo != null) View.VISIBLE else View.GONE
+            barra.corriendo = Descarga.activa
             if (Descarga.activa) {
                 barra.progress = Descarga.progreso
                 estado.text = "Descargando... ${Descarga.progreso}%"
