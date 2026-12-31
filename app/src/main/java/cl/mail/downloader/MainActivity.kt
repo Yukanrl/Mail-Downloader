@@ -2,6 +2,12 @@ package cl.mail.downloader
 
 import android.app.Activity
 import android.app.DownloadManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.webkit.CookieManager
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -19,7 +25,7 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var url: EditText
     private lateinit var nombre: EditText
-    private lateinit var audio: CheckBox
+    private lateinit var audio: Switch
     private lateinit var calidad: Spinner
     private lateinit var barra: ProgressBar
     private lateinit var estado: TextView
@@ -29,45 +35,76 @@ class MainActivity : Activity() {
     private var ultimo: Uri? = null
     private var tipoMime = "video/*"
     @Volatile private var cancelado = false
-    private val cookies by lazy { File(filesDir, "cookies.txt") }
     private val sitios = listOf("youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com")
     private val calidades = listOf("Mejor", "1080", "720", "480", "360")
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
         val caja = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 48)
+            setPadding(56, 72, 56, 56)
         }
-        fun boton(texto: String, accion: () -> Unit) = Button(this).apply {
+        fun agregar(v: View) = caja.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 })
+        fun redondo(color: String) = GradientDrawable().apply {
+            setColor(Color.parseColor(color)); cornerRadius = 60f
+        }
+        fun boton(texto: String, color: String = "#222222", accion: () -> Unit) = Button(this).apply {
             text = texto
+            isAllCaps = false
+            textSize = 16f
+            background = redondo(color)
+            stateListAnimator = null
             setOnClickListener { accion() }
-            caja.addView(this)
+            agregar(this)
         }
-        caja.addView(TextView(this).apply { text = "⬇ Mail downloader"; textSize = 26f })
-        url = EditText(this).apply { hint = "Enlace de YouTube, Twitter/X o Instagram" }
-        nombre = EditText(this).apply { hint = "Nombre (opcional)" }
-        audio = CheckBox(this).apply { text = "Solo audio (MP3)" }
+        fun campo(pista: String) = EditText(this).apply {
+            hint = pista
+            background = redondo("#161616")
+            setPadding(48, 36, 48, 36)
+            isSingleLine = true
+            agregar(this)
+        }
+        agregar(ImageView(this).apply {
+            setImageResource(R.drawable.gato)
+            adjustViewBounds = true
+            maxHeight = 320
+        })
+        agregar(TextView(this).apply { text = "Mali"; textSize = 32f; gravity = Gravity.CENTER })
+        url = campo("Enlace de YouTube, X o Instagram")
+        nombre = campo("Nombre (opcional)")
+        audio = Switch(this).apply { text = "Solo audio (MP3)"; agregar(this) }
         calidad = Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, calidades)
+            background = redondo("#161616")
+            agregar(this)
         }
-        listOf(url, nombre, audio, calidad).forEach { caja.addView(it) }
-        boton("Cargar cookies.txt (opcional)") {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*"), 1)
-        }
-        boton("Borrar cookies") { cookies.delete(); aviso("Cookies borradas") }
-        descargar = boton("Descargar") { iniciar() }
+        descargar = boton("Descargar", "#D9772B") { iniciar() }
         cancelar = boton("Cancelar") { cancelado = true; YoutubeDL.getInstance().destroyProcessById("job") }
         barra = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        barra.progressTintList = ColorStateList.valueOf(Color.parseColor("#D9772B"))
         estado = TextView(this).apply { text = "Preparando y buscando actualizaciones..."; textSize = 16f }
-        caja.addView(barra)
-        caja.addView(estado)
+        agregar(barra)
+        agregar(estado)
         abrir = boton("Abrir archivo") {
             ultimo?.let { lanzar(Intent(Intent.ACTION_VIEW).setDataAndType(it, tipoMime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         }
         boton("Abrir carpeta de descargas") { lanzar(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-        setContentView(ScrollView(this).apply { addView(caja) })
+        for (sitio in listOf("instagram", "x")) {
+            val etiqueta = if (sitio == "x") "Twitter / X" else "Instagram"
+            boton("Iniciar sesión en $etiqueta") {
+                startActivity(Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
+            }
+        }
+        boton("Cerrar sesiones") {
+            listOf("instagram", "x").forEach { File(filesDir, "$it.txt").delete() }
+            CookieManager.getInstance().removeAllCookies(null)
+            aviso("Sesiones cerradas")
+        }
+        caja.setBackgroundColor(Color.BLACK)
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(caja) })
         descargar.isEnabled = false
         cancelar.isEnabled = false
         abrir.isEnabled = false
@@ -91,7 +128,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // Permite usar "Compartir > Mail downloader" desde otras apps
+    // Permite usar "Compartir > Mali" desde otras apps
     private fun recibir(i: Intent) {
         i.getStringExtra(Intent.EXTRA_TEXT)?.let { texto ->
             url.setText(Regex("https?://\\S+").find(texto)?.value ?: texto)
@@ -99,14 +136,6 @@ class MainActivity : Activity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); recibir(intent) }
-
-    override fun onActivityResult(codigo: Int, resultado: Int, data: Intent?) {
-        val origen = data?.data ?: return
-        if (codigo == 1 && resultado == RESULT_OK) {
-            contentResolver.openInputStream(origen)?.use { e -> cookies.outputStream().use { e.copyTo(it) } }
-            aviso("Cookies cargadas")
-        }
-    }
 
     private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 
@@ -148,13 +177,19 @@ class MainActivity : Activity() {
                     pedido.addOption("-S", "$limite,vcodec:h264,acodec:aac")
                     pedido.addOption("--merge-output-format", "mp4")
                 }
-                if (cookies.exists()) pedido.addOption("--cookies", cookies.path)
+                val cuenta = when {
+                    host.endsWith("instagram.com") -> "instagram"
+                    host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") -> "x"
+                    else -> null
+                }
+                val cookies = cuenta?.let { File(filesDir, "$it.txt") }
+                if (cookies?.exists() == true) pedido.addOption("--cookies", cookies.path)
                 YoutubeDL.getInstance().execute(pedido, "job") { p, _, _ ->
                     runOnUiThread { barra.progress = p.toInt().coerceIn(0, 100) }
                 }
 
                 val carpeta = File(Environment.getExternalStoragePublicDirectory(
-                    Environment.DIRECTORY_DOWNLOADS), "MailDownloader").apply { mkdirs() }
+                    Environment.DIRECTORY_DOWNLOADS), "Mali").apply { mkdirs() }
                 val archivos = temporal.listFiles().orEmpty()
                 check(archivos.isNotEmpty()) { "no se obtuvo ningún archivo" }
                 var final = archivos[0]
