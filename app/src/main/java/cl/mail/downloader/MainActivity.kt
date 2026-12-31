@@ -1,6 +1,7 @@
 package cl.mail.downloader
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -43,7 +44,7 @@ class MainActivity : Activity() {
     private var tipoMime = "video/*"
     @Volatile private var cancelado = false
     private val sitios = listOf("youtube.com", "youtu.be", "twitter.com", "x.com", "instagram.com")
-    private val calidades = listOf("Mejor", "1080", "720", "480", "360")
+    private val calidades = listOf("Seleccionar calidad", "Mejor", "1080", "720", "480", "360")
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -91,7 +92,7 @@ class MainActivity : Activity() {
         nombre = campo("Nombre (opcional)")
         formato = Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item,
-                listOf("MP3 320 kbps", "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
+                listOf("Seleccionar calidad", "MP3 320 kbps", "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
             background = redondo("#161616")
             agregar(this)
         }
@@ -119,7 +120,10 @@ class MainActivity : Activity() {
             setPadding(40, 96, 40, 40)
             isClickable = true
         }
-        fun opcion(texto: String, accion: () -> Unit) = menu.addView(Button(this).apply {
+        fun opcion(texto: String, icono: Int = 0, accion: () -> Unit) = menu.addView(Button(this).apply {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icono, 0, 0, 0)
+            compoundDrawablePadding = 24
+            setPadding(32, 16, 32, 16)
             text = texto
             isAllCaps = false
             textSize = 16f
@@ -134,8 +138,8 @@ class MainActivity : Activity() {
             calidad.visibility = if (soloAudio) View.GONE else View.VISIBLE
             titulo.text = if (soloAudio) "Descargar audio" else "Descargar video"
         }
-        opcion("Descargar video") { modo(false) }
-        opcion("Descargar audio") { modo(true) }
+        opcion("Descargar video", R.drawable.ic_video) { modo(false) }
+        opcion("Descargar audio", R.drawable.ic_audio) { modo(true) }
         modo(false)
         fun entrar(sitio: String) = startActivity(
             Intent(this, LoginActivity::class.java).putExtra("sitio", sitio))
@@ -216,6 +220,15 @@ class MainActivity : Activity() {
         val host = Uri.parse(enlace).host?.lowercase() ?: ""
         if (sitios.none { host == it || host.endsWith(".$it") }) {
             aviso("Pega un enlace de YouTube, Twitter/X o Instagram")
+            return
+        }
+        val elegida = if (modoAudio) formato else calidad
+        if (elegida.selectedItemPosition == 0) {
+            AlertDialog.Builder(this)
+                .setTitle("Falta la calidad")
+                .setMessage("Debes seleccionar una calidad antes de descargar.")
+                .setPositiveButton("Entendido", null)
+                .show()
             return
         }
         val soloAudio = modoAudio
