@@ -9,7 +9,6 @@ Descargador de video y audio desde **YouTube, Twitter / X e Instagram**, para Wi
 - Nombre de archivo personalizable, sin sobrescribir los existentes.
 - Barra de progreso y botón para cancelar.
 - Actualización automática de yt-dlp al abrir.
-- Tema oscuro, botones redondeados e icono propio.
 
 ### Android
 
