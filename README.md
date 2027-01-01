@@ -1,4 +1,4 @@
-# 🐱 Mali para Android
+# 🐱 Mali Downloader
 
 Descargador de video, audio y GIF desde **YouTube, Twitter / X, Instagram y TikTok**. Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp). Versión **1.1.0**.
 
