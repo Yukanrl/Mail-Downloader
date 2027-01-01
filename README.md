@@ -8,7 +8,7 @@ Descargador de video, audio y GIF desde **YouTube, Twitter / X, Instagram y TikT
 - Audio en MP3 (320, 256, 192 o 128 kbps) o FLAC.
 - GIF desde Twitter / X, guardado como archivo `.gif`.
 - TikTok sin marca de agua cuando hay una versión limpia; si no la hay, pregunta antes de descargar con marca.
-- Nombre de archivo personalizable, sin códigos al final y sin sobrescribir archivos.
+- Nombre de archivo personalizable y sin sobrescribir archivos.
 - Descarga en segundo plano, con la app minimizada o cerrada.
 - Botón para cancelar.
 
@@ -25,7 +25,7 @@ Elige un video del teléfono y conviértelo a MP3 con la calidad que quieras.
 
 ## Historial
 
-- Miniatura (si se obtiene), nombre de hasta 25 caracteres y tipo: VIDEO, AUDIO o GIF.
+- Miniatura (si se obtiene) y tipo: VIDEO, AUDIO o GIF.
 - El enlace abre la publicación original; la tarjeta abre el archivo.
 - Guarda las últimas 100 descargas y se puede borrar sin eliminar los archivos.
 
@@ -34,18 +34,12 @@ Elige un video del teléfono y conviértelo a MP3 con la calidad que quieras.
 - Inicio de sesión en Instagram, Twitter / X y TikTok.
 - Si un video es privado o requiere cuenta, ofrece iniciar sesión.
 - El botón **Cerrar sesión** aparece solo cuando hay una sesión.
+- La sesión se guarda de manera local no manda a ningún servidor por lo que iniciar sesión en Google no funciona 
 
 ## Avisos
 
-- Notificación de avance y de **¡Descarga Terminada!**
 - Avisa si falta espacio, si falla la conexión o si no elegiste calidad.
-
-## Diseño
-
-- Fondo negro con degradado naranja, tarjetas y botones redondeados.
-- Menú lateral con gestos y la sección abierta resaltada.
-- Un gatito que corre en la barra de descarga.
-
+  
 ## Instalación
 
 Requiere **Android 7.0** o superior.
