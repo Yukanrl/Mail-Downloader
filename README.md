@@ -28,6 +28,7 @@ Elige un video del teléfono y conviértelo a MP3 con la calidad que quieras.
 - Miniatura (si se obtiene) y tipo: VIDEO, AUDIO o GIF.
 - El enlace abre la publicación original; la tarjeta abre el archivo.
 - Guarda las últimas 100 descargas y se puede borrar sin eliminar los archivos.
+- Se guarda de manera local, por lo que desinstalar la app borra el historial
 
 ## Cuentas
 
