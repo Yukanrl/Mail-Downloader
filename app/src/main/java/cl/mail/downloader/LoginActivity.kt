@@ -3,6 +3,9 @@ package cl.mail.downloader
 import android.app.Activity
 import android.os.*
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -23,6 +26,15 @@ class LoginActivity : Activity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webViewClient = object : WebViewClient() {
+            // Si la página no carga, se muestra un aviso corto en vez del error técnico
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) fallo()
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, respuesta: WebResourceResponse) {
+                if (request.isForMainFrame) fallo()
+            }
+
             // Ignora enlaces que intentan abrir otra app
             override fun shouldOverrideUrlLoading(view: WebView, url: String) = !url.startsWith("http")
         }
@@ -47,6 +59,12 @@ class LoginActivity : Activity() {
                 finish()
             }
         })
+    }
+
+    private fun fallo() {
+        if (isFinishing) return
+        Toast.makeText(this, "Falló el inicio de sesión, vuelve a intentarlo", Toast.LENGTH_LONG).show()
+        finish()
     }
 
     override fun onDestroy() {

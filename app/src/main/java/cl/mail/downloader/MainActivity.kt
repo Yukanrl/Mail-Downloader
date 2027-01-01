@@ -133,13 +133,13 @@ class MainActivity : Activity() {
         estado = texto("Preparando y buscando actualizaciones...", 14f, "#CCCCCC")
         poner(avance, estado)
         cancelar = boton("✕  Cancelar") { Descarga.cancelado = true; YoutubeDL.getInstance().destroyProcessById("job") }
-        abrir = boton("▶  Abrir archivo") {
+        abrir = boton("Abrir archivo") {
             ultimo?.let { lanzar(Intent(Intent.ACTION_VIEW).setDataAndType(it, tipoMime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
         }
         poner(avance, cancelar)
         poner(avance, abrir)
-        poner(avance, boton("📁  Carpeta de descargas") { lanzar(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) })
+        poner(avance, boton("Carpeta de descargas") { lanzar(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) })
 
         // Menú lateral
         val menu = columna().apply { setPadding(dp(16), dp(36), dp(16), dp(20)); isClickable = true }

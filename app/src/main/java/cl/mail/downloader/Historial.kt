@@ -75,6 +75,11 @@ class HistorialActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(28), dp(18), dp(28))
         }
+        caja.addView(Button(this).apply {
+            text = "‹  Volver"; isAllCaps = false; textSize = 15f
+            setTextColor(Color.WHITE); background = forma("#222222"); stateListAnimator = null
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(120), dp(46)).apply { bottomMargin = dp(16) })
         caja.addView(texto("Historial de descargas", 22f, "#FFFFFF"))
         val lista = Historial.leer(this)
         if (lista.length() == 0) caja.addView(texto("Aún no hay descargas.", 15f, "#BBBBBB"))
@@ -98,7 +103,7 @@ class HistorialActivity : Activity() {
                 setPadding(dp(12), 0, 0, 0)
             }
             val n = d.optString("nombre")
-            datos.addView(texto(if (n.length > 17) n.take(17) + "..." else n, 17f, "#FFFFFF"))
+            datos.addView(texto(if (n.length > 25) n.take(25) + "..." else n, 17f, "#FFFFFF"))
             datos.addView(texto(d.optString("tipo"), 13f, "#FFB066"))
             val enlace = d.optString("enlace")
             val esWeb = enlace.startsWith("http")
