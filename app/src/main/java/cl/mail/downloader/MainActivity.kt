@@ -30,9 +30,10 @@ class MainActivity : Activity() {
     private lateinit var url: EditText
     private lateinit var nombre: EditText
     private var modoAudio = false
-    private lateinit var formato: Spinner
+    private lateinit var formato: Selector
     private lateinit var titulo: TextView
-    private lateinit var calidad: Spinner
+    private lateinit var calidad: Selector
+    private lateinit var previa: Previa
     private lateinit var barra: CatBar
     private lateinit var estado: TextView
     private lateinit var descargar: Button
@@ -105,10 +106,11 @@ class MainActivity : Activity() {
         val datos = tarjeta(caja)
         url = campo("Pega tu enlace aquí")
         nombre = campo("Nombre (opcional)")
-        calidad = lista(listOf("Seleccionar calidad") + calidades.filter { !it.startsWith("Selec") })
-        formato = lista(listOf("Seleccionar calidad", "MP3 320 kbps", "MP3 256 kbps",
-            "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
-        listOf(url, nombre, calidad, formato).forEach { poner(datos, it) }
+        calidad = Selector(this, "Calidad del video", listOf("Seleccionar calidad", "Mejor", "1080", "720", "480", "360"))
+        formato = Selector(this, "Calidad del audio", listOf("Seleccionar calidad", "MP3 320 kbps",
+            "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
+        previa = Previa(this, calidad, formato)
+        listOf(url, previa, nombre, calidad, formato).forEach { poner(datos, it) }
         descargar = boton("⬇  Descargar", "#D9772B") { iniciar() }
         poner(datos, descargar, 14, dp(54))
 
@@ -257,6 +259,19 @@ class MainActivity : Activity() {
                 .show()
             return
         }
+        // Se necesita el doble del peso: archivo temporal y copia final
+        val estimado = elegida.pesos[elegida.selectedItem.toString()] ?: 0L
+        val libre = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+        val necesario = maxOf(estimado * 2, 200L * 1024 * 1024)
+        if (libre < necesario) {
+            AlertDialog.Builder(this)
+                .setTitle("No hay espacio suficiente")
+                .setMessage("Se necesitan cerca de ${peso(necesario)} y quedan ${peso(libre)}. " +
+                    "Libera espacio o elige una calidad menor.")
+                .setPositiveButton("Entendido", null)
+                .show()
+            return
+        }
         val soloAudio = modoAudio
         val partes = formato.selectedItem.toString().split(" ")
         val res = calidad.selectedItem.toString()
@@ -292,6 +307,7 @@ class MainActivity : Activity() {
             cancelar.visibility = if (Descarga.activa) View.VISIBLE else View.GONE
             abrir.visibility = if (!Descarga.activa && ultimo != null) View.VISIBLE else View.GONE
             barra.corriendo = Descarga.activa
+            if (!Descarga.activa) previa.revisar(url.text.toString(), listo)
             if (Descarga.activa) {
                 barra.progress = Descarga.progreso
                 estado.text = "Descargando... ${Descarga.progreso}%"

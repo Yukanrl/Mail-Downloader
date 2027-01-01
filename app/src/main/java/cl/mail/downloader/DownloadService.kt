@@ -51,6 +51,7 @@ class DownloadService : Service() {
                 NotificationChannel("fin", "Descarga terminada", NotificationManager.IMPORTANCE_HIGH)
                     .apply { enableVibration(true) })
         }
+        avisos.cancel(2)
         startForeground(1, aviso("avance", "Descargando...", 0))
         if (intent == null) { stopSelf(); return START_NOT_STICKY }
 
@@ -87,6 +88,11 @@ class DownloadService : Service() {
                         RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
                     terminar(when {
                         Descarga.cancelado -> "Descarga cancelada."
+                        Regex("No space left|ENOSPC", RegexOption.IGNORE_CASE)
+                            .containsMatchIn(e.message.orEmpty()) -> "Falló la descarga: no hay espacio libre."
+                        Regex("timed out|connection|resolve|network|IncompleteRead|Errno (7|101|104|110)",
+                            RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty()) ->
+                            "Falló la descarga por la conexión. Revisa tu internet e inténtalo de nuevo."
                         temporal403 -> "Falló la descarga. Espera unos segundos y vuelve a intentarlo, " +
                             "o cierra y vuelve a abrir la app."
                         else -> "Error: ${e.message}"
