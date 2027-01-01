@@ -1,11 +1,11 @@
 package cl.mail.downloader
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -111,7 +111,12 @@ class MainActivity : Activity() {
             "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
         previa = Previa(this, calidad, formato)
         listOf(url, previa, nombre, calidad, formato).forEach { poner(datos, it) }
-        descargar = boton("⬇  Descargar", "#D9772B") { iniciar() }
+        descargar = boton("Descargar", "#D9772B") { iniciar() }
+        // Naranjo cuando se puede descargar y gris cuando está bloqueado
+        descargar.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_enabled), forma("#D9772B", 30, "#D9772B"))
+            addState(intArrayOf(), forma("#3A3A3A", 30, "#3A3A3A"))
+        }
         poner(datos, descargar, 14, dp(54))
 
         val avance = tarjeta(caja)
@@ -250,9 +255,10 @@ class MainActivity : Activity() {
             aviso("Pega un enlace de YouTube, Twitter/X, Instagram o TikTok")
             return
         }
+        if (previa.ocupada(url.text.toString())) return
         val elegida = if (modoAudio) formato else calidad
         if (elegida.selectedItemPosition == 0) {
-            AlertDialog.Builder(this)
+            Ventana(this)
                 .setTitle("Falta la calidad")
                 .setMessage("Debes seleccionar una calidad antes de descargar.")
                 .setPositiveButton("Entendido", null)
@@ -264,7 +270,7 @@ class MainActivity : Activity() {
         val libre = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
         val necesario = maxOf(estimado * 2, 200L * 1024 * 1024)
         if (libre < necesario) {
-            AlertDialog.Builder(this)
+            Ventana(this)
                 .setTitle("No hay espacio suficiente")
                 .setMessage("Se necesitan cerca de ${peso(necesario)} y quedan ${peso(libre)}. " +
                     "Libera espacio o elige una calidad menor.")
@@ -303,7 +309,7 @@ class MainActivity : Activity() {
                         else "Iniciar sesión en $etiqueta"
                     if (boton.text.toString() != texto) boton.text = texto
                 }
-            descargar.isEnabled = listo && !Descarga.activa
+            descargar.isEnabled = listo && !Descarga.activa && !previa.ocupada(url.text.toString())
             cancelar.visibility = if (Descarga.activa) View.VISIBLE else View.GONE
             abrir.visibility = if (!Descarga.activa && ultimo != null) View.VISIBLE else View.GONE
             barra.corriendo = Descarga.activa
@@ -336,7 +342,7 @@ class MainActivity : Activity() {
     }
 
     private fun preguntarMarca(pedido: Intent) {
-        AlertDialog.Builder(this)
+        Ventana(this)
             .setTitle("Video con marca de agua")
             .setMessage("TikTok no ofrece una versión limpia de este video. " +
                 "Se descargará con la marca de agua. ¿Deseas continuar?")
@@ -350,7 +356,7 @@ class MainActivity : Activity() {
     }
 
     private fun preguntarSesion(sitio: String) {
-        AlertDialog.Builder(this)
+        Ventana(this)
             .setTitle("Video privado")
             .setMessage("Este video es privado o requiere cuenta. ¿Quieres iniciar sesión para continuar? " +
                 "Después presiona Descargar otra vez.")

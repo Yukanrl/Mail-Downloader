@@ -57,7 +57,7 @@ class Selector(context: Context, private val titulo: String, private val opcione
         val caja = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(context.dp(18), context.dp(18), context.dp(18), context.dp(24))
-            background = context.forma("#101010", 28, "#D9772B")
+            background = context.forma("#101010", 28, "#101010")
         }
         caja.addView(TextView(context).apply { text = titulo; textSize = 20f; setTextColor(Color.WHITE) })
         opciones.forEachIndexed { i, o ->
@@ -68,8 +68,7 @@ class Selector(context: Context, private val titulo: String, private val opcione
                 text = (if (elegida) "✔  " else "") + nombre(o) + "     " +
                     (detalle(o) ?: "peso desconocido")
                 setTextColor(Color.parseColor(if (elegida) "#FFB066" else "#FFFFFF"))
-                background = context.forma(if (elegida) "#3D2512" else "#1C1C1C", 24,
-                    if (elegida) "#D9772B" else "#262626")
+                background = context.forma(if (elegida) "#3D2512" else "#1C1C1C", 24, "#D9772B")
                 setOnClickListener { selectedItemPosition = i; pintar(); panel.dismiss() }
             }, LinearLayout.LayoutParams(-1, context.dp(52)).apply { topMargin = context.dp(8) })
         }
@@ -89,6 +88,11 @@ class Previa(context: Context, private val video: Selector, private val audio: S
     private val info = TextView(context).apply { textSize = 13f; setTextColor(Color.parseColor("#CCCCCC")) }
     private var ultimo = ""
     private var analizado = ""
+    private var buscando = false
+
+    /** Verdadero mientras falta o está en curso la búsqueda del enlace. */
+    fun ocupada(texto: String) = buscando ||
+        (texto.trim().startsWith("http") && texto.trim() != analizado)
 
     init {
         gravity = Gravity.CENTER_VERTICAL
@@ -106,15 +110,18 @@ class Previa(context: Context, private val video: Selector, private val audio: S
         ultimo = enlace
         if (!estable || !listo || enlace == analizado) return
         analizado = enlace
+        buscando = false
         video.reiniciar(); audio.reiniciar()
         imagen.setImageDrawable(null)
         visibility = if (enlace.startsWith("http")) View.VISIBLE else View.GONE
         if (visibility == View.GONE) return
         info.text = "Buscando información del video..."
+        buscando = true
         thread {
             try {
                 val pedido = YoutubeDLRequest(enlace)
                 pedido.addOption("-J")
+                pedido.addOption("--socket-timeout", "20")
                 pedido.addOption("--no-playlist")
                 val host = Uri.parse(enlace).host.orEmpty().lowercase()
                 val cuenta = if ("instagram" in host) "instagram" else if ("tiktok" in host) "tiktok"
@@ -130,6 +137,7 @@ class Previa(context: Context, private val video: Selector, private val audio: S
                 val seg = json.optDouble("duration", 0.0).toInt()
                 post {
                     if (analizado != enlace) return@post
+                    buscando = false
                     video.pesos = pv; audio.pesos = pa
                     imagen.setImageBitmap(foto)
                     info.text = json.optString("title").take(70) +
@@ -137,7 +145,12 @@ class Previa(context: Context, private val video: Selector, private val audio: S
                         (pv["Mejor"]?.let { "  ·  ≈ " + peso(it) } ?: "")
                 }
             } catch (e: Exception) {
-                post { if (analizado == enlace) info.text = "No se pudo obtener la vista previa." }
+                post {
+                    if (analizado == enlace) {
+                        buscando = false
+                        info.text = "No se pudo obtener la vista previa."
+                    }
+                }
             }
         }
     }
@@ -171,5 +184,45 @@ class Previa(context: Context, private val video: Selector, private val audio: S
         val porAudio = if (dur <= 0) emptyMap() else listOf(320, 256, 192, 128)
             .associate { "MP3 $it kbps" to (it * dur * 125).toLong() } + ("FLAC" to (800 * dur * 125).toLong())
         return porCalidad to porAudio
+    }
+}
+
+/** Ventana de aviso con el estilo de la app. */
+class Ventana(private val context: Context) {
+    private val panel = Dialog(context)
+    private val caja = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(22), context.dp(22), context.dp(22), context.dp(18))
+        background = context.forma("#121212", 28, "#262626")
+    }
+
+    private fun texto(t: String, tam: Float, color: String) = apply {
+        caja.addView(TextView(context).apply {
+            text = t; textSize = tam; setTextColor(Color.parseColor(color))
+            setPadding(0, 0, 0, context.dp(10))
+        })
+    }
+
+    private fun boton(t: String, color: String, accion: ((Any?, Int) -> Unit)?) = apply {
+        caja.addView(Button(context).apply {
+            text = t; isAllCaps = false; textSize = 15f; stateListAnimator = null
+            background = context.forma(color, 26, color)
+            setOnClickListener { panel.dismiss(); accion?.invoke(null, 0) }
+        }, LinearLayout.LayoutParams(-1, context.dp(50)).apply { topMargin = context.dp(8) })
+    }
+
+    fun setTitle(t: String) = texto(t, 20f, "#FFFFFF")
+    fun setMessage(t: String) = texto(t, 15f, "#BBBBBB")
+    fun setPositiveButton(t: String, accion: ((Any?, Int) -> Unit)?) = boton(t, "#D9772B", accion)
+    fun setNegativeButton(t: String, accion: ((Any?, Int) -> Unit)?) = boton(t, "#222222", accion)
+
+    fun show() {
+        panel.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        panel.setContentView(ScrollView(context).apply { addView(caja) })
+        panel.show()
+        panel.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout((context.resources.displayMetrics.widthPixels * 0.86).toInt(), -2)
+        }
     }
 }
