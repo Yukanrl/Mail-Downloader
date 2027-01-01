@@ -6,28 +6,17 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 
-private fun mezclar(a: Int, b: Int, p: Float, alfa: Int) = Color.argb(alfa,
-    (Color.red(a) * (1 - p) + Color.red(b) * p).toInt(),
-    (Color.green(a) * (1 - p) + Color.green(b) * p).toInt(),
-    (Color.blue(a) * (1 - p) + Color.blue(b) * p).toInt())
-
-/** Superficie tipo vidrio: translúcida, con brillo arriba y borde de luz. */
+/** Superficie plana y redondeada. */
 fun cristal(c: Context, color: String, radio: Int, borde: String): Drawable {
     val d = c.resources.displayMetrics.density
-    val base = Color.parseColor(color)
-    // Los tonos oscuros dejan ver el fondo; el naranjo queda sólido
-    val alfa = if (Color.red(base) < 100) 0xD4 else 0xFF
-    val luz = if (Color.red(base) < 100) 0.11f else 0.25f
-    return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
-        mezclar(base, Color.WHITE, luz, alfa), mezclar(base, Color.WHITE, 0.03f, alfa),
-        mezclar(base, Color.BLACK, 0.18f, alfa))).apply {
+    return GradientDrawable().apply {
+        setColor(Color.parseColor(color))
         cornerRadius = radio * d
-        setStroke(d.toInt().coerceAtLeast(1),
-            if (borde.equals(color, true)) Color.argb(0x30, 255, 255, 255) else Color.parseColor(borde))
+        setStroke(d.toInt().coerceAtLeast(1), Color.parseColor(borde))
     }
 }
 
-/** Fondo negro con luces naranjas suaves, para que el vidrio tenga profundidad. */
+/** Fondo negro con luces naranjas suaves, para dar profundidad. */
 fun fondo(c: Context): Drawable {
     val d = c.resources.displayMetrics.density
     fun luz(x: Float, y: Float, radio: Int) = GradientDrawable().apply {

@@ -124,29 +124,30 @@ class Previa(context: Context, private val video: Selector, private val audio: S
         buscando = true
         thread {
             try {
-                val pedido = YoutubeDLRequest(enlace)
-                pedido.addOption("-J")
-                pedido.addOption("--socket-timeout", "20")
-                pedido.addOption("--no-playlist")
-                val host = Uri.parse(enlace).host.orEmpty().lowercase()
-                val cuenta = if ("instagram" in host) "instagram" else if ("tiktok" in host) "tiktok"
-                    else if (host == "x.com" || "twitter" in host) "x" else null
-                val cookies = cuenta?.let { File(context.filesDir, "$it.txt") }
-                if (cookies?.exists() == true) pedido.addOption("--cookies", cookies.path)
-                var json = JSONObject(YoutubeDL.getInstance().execute(pedido).out)
-                json.optJSONArray("entries")?.optJSONObject(0)?.let { json = it }
-                val (pv, pa) = calcular(json)
-                val foto = runCatching {
-                    URL(json.getString("thumbnail")).openStream().use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-                val seg = json.optDouble("duration", 0.0).toInt()
+                // Lo consultado en las últimas 24 horas se lee del teléfono
+                val clave = File(context.cacheDir, "previa_${enlace.hashCode()}.json")
+                val portada = File(context.cacheDir, "previa_${enlace.hashCode()}.jpg")
+                val guardado = runCatching { JSONObject(clave.readText()) }.getOrNull()?.takeIf {
+                    it.optString("enlace") == enlace && System.currentTimeMillis() - clave.lastModified() < 86_400_000
+                }
+                val datos = guardado ?: consultar(enlace).also { clave.writeText(it.toString()) }
+                var foto = if (guardado != null) BitmapFactory.decodeFile(portada.path) else null
+                if (foto == null) foto = runCatching {
+                    URL(datos.getString("thumbnail")).openStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()?.also { b ->
+                    portada.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+                }
+                fun mapa(j: JSONObject) = j.keys().asSequence().associateWith { j.getLong(it) }
+                val pv = mapa(datos.getJSONObject("v"))
+                val pa = mapa(datos.getJSONObject("a"))
+                val seg = datos.optInt("duration")
                 post {
                     if (analizado != enlace) return@post
                     buscando = false
-                    miniatura = json.optString("thumbnail")
+                    miniatura = datos.optString("thumbnail")
                     video.pesos = pv; audio.pesos = pa
                     imagen.setImageBitmap(foto)
-                    info.text = json.optString("title").take(70) +
+                    info.text = datos.optString("title").take(70) +
                         (if (seg > 0) "\n⏱ %d:%02d".format(seg / 60, seg % 60) else "") +
                         (pv["Mejor"]?.let { "  ·  ≈ " + peso(it) } ?: "")
                 }
@@ -159,6 +160,25 @@ class Previa(context: Context, private val video: Selector, private val audio: S
                 }
             }
         }
+    }
+
+    private fun consultar(enlace: String): JSONObject {
+        val pedido = YoutubeDLRequest(enlace)
+        pedido.addOption("-J")
+        pedido.addOption("--socket-timeout", "20")
+        pedido.addOption("--no-playlist")
+        val host = Uri.parse(enlace).host.orEmpty().lowercase()
+        val cuenta = if ("instagram" in host) "instagram" else if ("tiktok" in host) "tiktok"
+            else if (host == "x.com" || "twitter" in host) "x" else null
+        val cookies = cuenta?.let { File(context.filesDir, "$it.txt") }
+        if (cookies?.exists() == true) pedido.addOption("--cookies", cookies.path)
+        var json = JSONObject(YoutubeDL.getInstance().execute(pedido).out)
+        json.optJSONArray("entries")?.optJSONObject(0)?.let { json = it }
+        val (pv, pa) = calcular(json)
+        return JSONObject().put("enlace", enlace).put("title", json.optString("title"))
+            .put("thumbnail", json.optString("thumbnail"))
+            .put("duration", json.optDouble("duration", 0.0).toInt())
+            .put("v", JSONObject(pv)).put("a", JSONObject(pa))
     }
 
     private fun calcular(json: JSONObject): Pair<Map<String, Long>, Map<String, Long>> {

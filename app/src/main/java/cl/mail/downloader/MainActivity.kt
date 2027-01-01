@@ -242,6 +242,7 @@ class MainActivity : Activity() {
                 runOnUiThread { estado.text = "No se pudo iniciar: ${e.message}" }
                 return@thread
             }
+            // Busca actualizaciones de yt-dlp cada vez que se abre
             if (!Descarga.activa) runCatching {
                 YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
             }

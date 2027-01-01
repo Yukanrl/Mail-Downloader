@@ -98,7 +98,7 @@ class HistorialActivity : Activity() {
                 setPadding(dp(12), 0, 0, 0)
             }
             val n = d.optString("nombre")
-            datos.addView(texto(if (n.length > 10) n.take(10) + "..." else n, 17f, "#FFFFFF"))
+            datos.addView(texto(if (n.length > 17) n.take(17) + "..." else n, 17f, "#FFFFFF"))
             datos.addView(texto(d.optString("tipo"), 13f, "#FFB066"))
             val enlace = d.optString("enlace")
             val esWeb = enlace.startsWith("http")
