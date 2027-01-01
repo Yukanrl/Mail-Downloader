@@ -100,6 +100,7 @@ class DownloadService : Service() {
                 }
             } finally {
                 temporal.deleteRecursively()
+                File(cacheDir, "entrada.mp4").delete()
                 if (despierto.isHeld) despierto.release()
             }
         }
@@ -113,14 +114,23 @@ class DownloadService : Service() {
         val res = datos.getStringExtra("res")!!
         val host = Uri.parse(enlace).host?.lowercase() ?: ""
 
-        val pedido = YoutubeDLRequest(enlace)
+        val gif = datos.getBooleanExtra("gif", false)
+        // Para convertir, se copia el video del teléfono y yt-dlp lo lee como archivo local
+        val local = datos.data?.let { origen ->
+            File(cacheDir, "entrada.mp4").also { copia ->
+                contentResolver.openInputStream(origen)!!.use { e -> copia.outputStream().use { e.copyTo(it) } }
+            }
+        }
+        val pedido = YoutubeDLRequest(if (local != null) "file://${local.path}" else enlace)
+        if (local != null) pedido.addOption("--enable-file-urls")
+        if (gif) pedido.addOption("--recode-video", "gif")
         pedido.addOption("--no-playlist")
         pedido.addOption("-o", "${temporal.path}/%(title).60s %(autonumber)s.%(ext)s")
         if (soloAudio) {
             pedido.addOption("-x")
             pedido.addOption("--audio-format", datos.getStringExtra("formato")!!)
             datos.getStringExtra("kbps")?.let { pedido.addOption("--audio-quality", "${it}K") }
-        } else {
+        } else if (!gif) {
             val limite = if (res == "Mejor") "res" else "res:$res"
             pedido.addOption("-f", if (datos.getBooleanExtra("marca", false)) "bv*+ba/b"
                 else "bv*[format_note!*=?watermarked]+ba/b[format_note!*=?watermarked]")
@@ -157,8 +167,13 @@ class DownloadService : Service() {
             a.copyTo(destino)
             final = destino
         }
-        Descarga.mime = if (soloAudio) "audio/*" else "video/*"
+        Descarga.mime = if (soloAudio) "audio/*" else if (gif) "image/gif" else "video/*"
         MediaScannerConnection.scanFile(this, arrayOf(final.path), null) { _, uri ->
+            local?.delete()
+            runCatching {
+                Historial.agregar(this, final, uri, enlace,
+                    if (soloAudio) "AUDIO" else if (gif) "GIF" else "VIDEO", datos.getStringExtra("mini"))
+            }
             terminar("¡Descarga Terminada!\n${final.name}", uri)
         }
     }

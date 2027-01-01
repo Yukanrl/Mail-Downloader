@@ -18,10 +18,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 private fun Context.dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-private fun Context.forma(color: String, radio: Int, borde: String) = GradientDrawable().apply {
-    setColor(Color.parseColor(color)); cornerRadius = dp(radio).toFloat()
-    setStroke(dp(1), Color.parseColor(borde))
-}
+private fun Context.forma(color: String, radio: Int, borde: String) = cristal(this, color, radio, borde)
 
 fun peso(bytes: Long) = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / 1073741824.0)
     else "%.1f MB".format(bytes / 1048576.0)
@@ -89,6 +86,14 @@ class Previa(context: Context, private val video: Selector, private val audio: S
     private var ultimo = ""
     private var analizado = ""
     private var buscando = false
+    var miniatura: String? = null
+        private set
+
+    fun limpiar() {
+        ultimo = ""; analizado = ""; buscando = false; miniatura = null
+        video.reiniciar(); audio.reiniciar()
+        visibility = View.GONE
+    }
 
     /** Verdadero mientras falta o está en curso la búsqueda del enlace. */
     fun ocupada(texto: String) = buscando ||
@@ -138,6 +143,7 @@ class Previa(context: Context, private val video: Selector, private val audio: S
                 post {
                     if (analizado != enlace) return@post
                     buscando = false
+                    miniatura = json.optString("thumbnail")
                     video.pesos = pv; audio.pesos = pa
                     imagen.setImageBitmap(foto)
                     info.text = json.optString("title").take(70) +

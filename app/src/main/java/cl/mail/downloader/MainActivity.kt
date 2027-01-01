@@ -15,6 +15,7 @@ import android.webkit.CookieManager
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.*
 import android.view.WindowManager
 import android.view.animation.AlphaAnimation
@@ -30,6 +31,11 @@ class MainActivity : Activity() {
     private lateinit var url: EditText
     private lateinit var nombre: EditText
     private var modoAudio = false
+    private var seccion = "video"
+    private var elegido: Uri? = null
+    private var nombreElegido = ""
+    private lateinit var mp3: Selector
+    private lateinit var elegir: Button
     private lateinit var formato: Selector
     private lateinit var titulo: TextView
     private lateinit var calidad: Selector
@@ -52,11 +58,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-        fun forma(color: String, radio: Int = 24, borde: String = "#262626") = GradientDrawable().apply {
-            setColor(Color.parseColor(color))
-            cornerRadius = dp(radio).toFloat()
-            setStroke(dp(1), Color.parseColor(borde))
-        }
+        fun forma(color: String, radio: Int = 24, borde: String = "#262626") = cristal(this, color, radio, borde)
         fun columna() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun poner(en: LinearLayout, v: View, arriba: Int = 10, alto: Int = -2) =
             en.addView(v, LinearLayout.LayoutParams(-1, alto).apply { topMargin = dp(arriba) })
@@ -110,7 +112,13 @@ class MainActivity : Activity() {
         formato = Selector(this, "Calidad del audio", listOf("Seleccionar calidad", "MP3 320 kbps",
             "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps", "FLAC"))
         previa = Previa(this, calidad, formato)
-        listOf(url, previa, nombre, calidad, formato).forEach { poner(datos, it) }
+        mp3 = Selector(this, "Calidad del MP3", listOf("Seleccionar calidad", "MP3 320 kbps",
+            "MP3 256 kbps", "MP3 192 kbps", "MP3 128 kbps"))
+        elegir = boton("Elegir video del teléfono") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*")
+                .addCategory(Intent.CATEGORY_OPENABLE), 5)
+        }
+        listOf(url, previa, elegir, nombre, calidad, formato, mp3).forEach { poner(datos, it) }
         descargar = boton("Descargar", "#D9772B") { iniciar() }
         // Naranjo cuando se puede descargar y gris cuando está bloqueado
         descargar.background = StateListDrawable().apply {
@@ -149,21 +157,39 @@ class MainActivity : Activity() {
         }
         val video = item("Descargar video", R.drawable.ic_video)
         val audio = item("Descargar audio", R.drawable.ic_audio)
-        fun modo(soloAudio: Boolean) {
-            if (soloAudio != modoAudio) { url.text.clear(); nombre.text.clear() }
-            modoAudio = soloAudio
-            formato.visibility = if (soloAudio) View.VISIBLE else View.GONE
-            calidad.visibility = if (soloAudio) View.GONE else View.VISIBLE
-            titulo.text = if (soloAudio) "Descargar audio" else "Descargar video"
+        val gif = item("Descargar GIF (X)", R.drawable.ic_gif)
+        val convertidor = item("Convertir a MP3", R.drawable.ic_conv)
+        // El historial va siempre al final de las secciones
+        val historial = item("Historial", R.drawable.ic_hist)
+        val secciones = mapOf("video" to video, "audio" to audio, "gif" to gif, "convertir" to convertidor)
+        fun modo(nueva: String) {
+            if (nueva != seccion) { url.text.clear(); nombre.text.clear(); previa.limpiar() }
+            seccion = nueva
+            modoAudio = nueva == "audio"
+            fun ver(v: View, si: Boolean) { v.visibility = if (si) View.VISIBLE else View.GONE }
+            ver(url, nueva != "convertir")
+            ver(calidad, nueva == "video")
+            ver(formato, nueva == "audio")
+            ver(elegir, nueva == "convertir")
+            ver(mp3, nueva == "convertir")
+            descargar.text = if (nueva == "convertir") "Convertir" else "Descargar"
+            titulo.text = when (nueva) {
+                "audio" -> "Descargar audio"; "gif" -> "Descargar GIF"
+                "convertir" -> "Convertir a MP3"; else -> "Descargar video"
+            }
             // Resalta el menú que está abierto
-            for ((b, activo) in listOf(video to !soloAudio, audio to soloAudio)) {
+            for ((clave, b) in secciones) {
+                val activo = clave == nueva
                 b.background = if (activo) forma("#3D2512", 30, "#D9772B") else forma("#101010", 30, "#101010")
                 b.setTextColor(Color.parseColor(if (activo) "#FFB066" else "#BBBBBB"))
             }
             cajon.closeDrawers()
         }
-        video.setOnClickListener { modo(false) }
-        audio.setOnClickListener { modo(true) }
+        secciones.forEach { (clave, b) -> b.setOnClickListener { modo(clave) } }
+        historial.setOnClickListener {
+            cajon.closeDrawers()
+            startActivity(Intent(this, HistorialActivity::class.java))
+        }
 
         menu.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         fun cuenta(t: String, accion: () -> Unit) =
@@ -180,7 +206,7 @@ class MainActivity : Activity() {
         botonCerrar.visibility = View.GONE
 
         cajon = DrawerLayout(this)
-        cajon.addView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(caja) },
+        cajon.addView(ScrollView(this).apply { background = fondo(context); addView(caja) },
             DrawerLayout.LayoutParams(-1, -1))
         cajon.addView(ScrollView(this).apply {
             isFillViewport = true
@@ -188,7 +214,7 @@ class MainActivity : Activity() {
             addView(menu)
         }, DrawerLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.8).toInt(), -1, Gravity.START))
         setContentView(cajon)
-        modo(false)
+        modo("video")
 
         // Deslizar a la derecha abre el menú y a la izquierda lo cierra
         gestos = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -249,6 +275,7 @@ class MainActivity : Activity() {
     }
 
     private fun iniciar() {
+        if (seccion == "convertir") return convertir()
         val enlace = url.text.toString().trim()
         val host = Uri.parse(enlace).host?.lowercase() ?: ""
         if (sitios.none { host == it || host.endsWith(".$it") }) {
@@ -256,8 +283,12 @@ class MainActivity : Activity() {
             return
         }
         if (previa.ocupada(url.text.toString())) return
+        if (seccion == "gif" && !(host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com"))) {
+            aviso("Los GIF son solo de Twitter / X")
+            return
+        }
         val elegida = if (modoAudio) formato else calidad
-        if (elegida.selectedItemPosition == 0) {
+        if (seccion != "gif" && elegida.selectedItemPosition == 0) {
             Ventana(this)
                 .setTitle("Falta la calidad")
                 .setMessage("Debes seleccionar una calidad antes de descargar.")
@@ -285,12 +316,42 @@ class MainActivity : Activity() {
 
         val servicio = (Intent(this, DownloadService::class.java).apply {
             putExtra("enlace", enlace); putExtra("nombre", propio)
-            putExtra("audio", soloAudio); putExtra("res", res)
+            putExtra("audio", soloAudio); putExtra("gif", seccion == "gif")
+            putExtra("mini", previa.miniatura); putExtra("res", res)
             putExtra("formato", partes[0].lowercase()); putExtra("kbps", partes.getOrNull(1))
         })
         Descarga.empezar()
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(servicio) else startService(servicio)
         estado.clearAnimation()
+    }
+
+    private fun convertir() {
+        val origen = elegido ?: return
+        if (mp3.selectedItemPosition == 0) {
+            Ventana(this).setTitle("Falta la calidad")
+                .setMessage("Elige la calidad del MP3 antes de convertir.")
+                .setPositiveButton("Entendido", null).show()
+            return
+        }
+        val propio = nombre.text.toString().trim().ifEmpty { nombreElegido.substringBeforeLast(".") }
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
+        val servicio = Intent(this, DownloadService::class.java).setData(origen)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra("enlace", "Archivo del teléfono").putExtra("nombre", propio)
+            .putExtra("audio", true).putExtra("res", "")
+            .putExtra("formato", "mp3").putExtra("kbps", mp3.selectedItem.toString().split(" ")[1])
+        Descarga.empezar()
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(servicio) else startService(servicio)
+    }
+
+    override fun onActivityResult(codigo: Int, resultado: Int, data: Intent?) {
+        val origen = data?.data ?: return
+        if (codigo != 5 || resultado != RESULT_OK) return
+        elegido = origen
+        nombreElegido = contentResolver.query(origen, null, null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null
+        } ?: "video.mp4"
+        elegir.text = "✔ " + nombreElegido.take(28)
     }
 
     // Muestra el avance del servicio, aunque la app se haya cerrado y vuelto a abrir
@@ -309,11 +370,12 @@ class MainActivity : Activity() {
                         else "Iniciar sesión en $etiqueta"
                     if (boton.text.toString() != texto) boton.text = texto
                 }
-            descargar.isEnabled = listo && !Descarga.activa && !previa.ocupada(url.text.toString())
+            descargar.isEnabled = listo && !Descarga.activa &&
+                (if (seccion == "convertir") elegido != null else !previa.ocupada(url.text.toString()))
             cancelar.visibility = if (Descarga.activa) View.VISIBLE else View.GONE
             abrir.visibility = if (!Descarga.activa && ultimo != null) View.VISIBLE else View.GONE
             barra.corriendo = Descarga.activa
-            if (!Descarga.activa) previa.revisar(url.text.toString(), listo)
+            if (!Descarga.activa && seccion != "convertir") previa.revisar(url.text.toString(), listo)
             if (Descarga.activa) {
                 barra.progress = Descarga.progreso
                 estado.text = "Descargando... ${Descarga.progreso}%"

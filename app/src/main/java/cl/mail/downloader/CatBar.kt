@@ -27,6 +27,8 @@ class CatBar(context: Context) : View(context) {
         val t = if (corriendo) SystemClock.uptimeMillis() / 70f else 0f
         val paso = if (corriendo) sin(t) * 7 else 0f
         val y = if (corriendo) sin(t * 2) * 1.5f else 0f
+        c.save()
+        c.scale(0.86f, 0.86f, x, 46f)  // gatito un poco más chico
         color("#F39A4B")
         p.strokeWidth = 4f
         // patas y cola
@@ -46,6 +48,7 @@ class CatBar(context: Context) : View(context) {
         color("#1A1A1A")
         c.drawCircle(x + 14, 20 + y, 1.6f, p)
         c.drawCircle(x + 20, 20 + y, 1.6f, p)
+        c.restore()
         if (corriendo) postInvalidateOnAnimation()
     }
 }
